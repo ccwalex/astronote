@@ -8,11 +8,85 @@ import { EraserMode, isLayerSpace } from '../model/workspaceActions';
 import { resolveAssetSource } from '../model/assetSource';
 import { IMAGE_FILE_INPUT_ACCEPT } from '../model/clipboardImage';
 import { resetSpaceRotationMatrix } from '../model/spaceTransform';
-import {
-  isConvertedGroupSnapshot,
-  parseInlineSvgSnapshot,
-  type InlineSvgSnapshot
-} from '../model/inlineSvgSnapshot';
+
+type SnapshotImageLayer = {
+  href: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fullFrame: boolean;
+};
+
+type InlineSvgSnapshot = {
+  viewBox: string;
+  width: number;
+  height: number;
+  images: SnapshotImageLayer[];
+  vectorMarkup: string;
+};
+
+function parseLength(value: string | null, fallback = 0): number {
+  if (!value) return fallback;
+  const matched = String(value).trim().match(/^([-+]?[0-9]*\.?[0-9]+)/);
+  if (!matched) return fallback;
+  const parsed = Number(matched[1]);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function parseInlineSvgSnapshot(markup: string): InlineSvgSnapshot | null {
+  if (!markup.includes('<svg')) return null;
+  const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== 'svg' || svg.querySelector('parsererror')) {
+    return null;
+  }
+
+  const viewBox = svg.getAttribute('viewBox') || '';
+  const vbParts = viewBox.trim().split(/[\s,]+/).map(Number);
+  const width = parseLength(svg.getAttribute('width'), vbParts[2] || 0);
+  const height = parseLength(svg.getAttribute('height'), vbParts[3] || 0);
+
+  const images: SnapshotImageLayer[] = [];
+  Array.from(svg.querySelectorAll('image')).forEach((node) => {
+    const href =
+      node.getAttribute('href') ||
+      node.getAttribute('xlink:href') ||
+      node.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ||
+      '';
+    if (!href) return;
+    const canPaintAsHtmlImg =
+      /^data:image\//i.test(href) ||
+      /^https?:\/\//i.test(href) ||
+      /^blob:/i.test(href) ||
+      /^\/api\/assets\//i.test(href);
+    if (!canPaintAsHtmlImg) return;
+    const xAttr = node.getAttribute('x');
+    const yAttr = node.getAttribute('y');
+    const wAttr = node.getAttribute('width');
+    const hAttr = node.getAttribute('height');
+    const fullFrame =
+      (xAttr == null && yAttr == null) &&
+      (wAttr === '100%' || hAttr === '100%' || (wAttr == null && hAttr == null));
+    images.push({
+      href,
+      x: parseLength(xAttr, 0),
+      y: parseLength(yAttr, 0),
+      width: wAttr === '100%' ? width : parseLength(wAttr, width || 0),
+      height: hAttr === '100%' ? height : parseLength(hAttr, height || 0),
+      fullFrame
+    });
+    node.parentNode?.removeChild(node);
+  });
+
+  return {
+    viewBox: viewBox || (width > 0 && height > 0 ? `0 0 ${width} ${height}` : '0 0 1 1'),
+    width: width || 1,
+    height: height || 1,
+    images,
+    vectorMarkup: svg.innerHTML
+  };
+}
 
 interface SpaceViewProps {
   space: Space;
@@ -597,10 +671,8 @@ export default function SpaceView({
     )
   );
 
-  const useInlineSvgSnapshot = isSvgAsset && isConvertedGroupSnapshot(asset);
-
   useEffect(() => {
-    if (!shouldMountContent || !useInlineSvgSnapshot || !imageSrc) {
+    if (!shouldMountContent || !isSvgAsset || !imageSrc) {
       setInlineSvgSnapshot(null);
       return;
     }
@@ -620,7 +692,7 @@ export default function SpaceView({
     return () => {
       cancelled = true;
     };
-  }, [shouldMountContent, useInlineSvgSnapshot, imageSrc]);
+  }, [shouldMountContent, isSvgAsset, imageSrc]);
 
   const effectiveWidth = space.width;
   const effectiveHeight = space.height;

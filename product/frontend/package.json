@@ -26,7 +26,6 @@
     "test:bounce-above-bg": "node --experimental-strip-types src/model/bounceContentAboveBackground.test.ts",
     "test:deferred-space-selection": "node --experimental-strip-types src/model/deferredSpaceSelection.test.ts",
     "test:canvas-display": "node --experimental-strip-types src/model/canvasDisplay.test.ts",
-    "test:inline-svg-snapshot": "node --experimental-strip-types src/model/inlineSvgSnapshot.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -42,7 +41,6 @@
     "turndown": "^7.2.4"
   },
   "devDependencies": {
-    "linkedom": "^0.18.12",
     "@types/react": "^18.2.66",
     "@types/react-dom": "^18.2.22",
     "@vitejs/plugin-react": "^1.3.2",
