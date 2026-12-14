@@ -64,7 +64,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 
 interface SearchBarProps {
   workspace: Workspace;
-  onOpenProject: (projectId: string) => void;
+  onOpenProject: (projectId: string, spaceId?: string | null) => void;
   onSelectSpace?: (spaceId: string | null) => void;
 }
 
@@ -405,9 +405,8 @@ export function SearchBar({ workspace, onOpenProject, onSelectSpace }: SearchBar
     abortPlainSearch();
     plainSearchSeqRef.current += 1;
     if (result.projectId) {
-      onOpenProject(result.projectId);
-    }
-    if (result.spaceId && onSelectSpace) {
+      onOpenProject(result.projectId, result.spaceId ?? null);
+    } else if (result.spaceId && onSelectSpace) {
       onSelectSpace(result.spaceId);
     }
     setQuery('');

@@ -1675,7 +1675,7 @@ export default function App() {
     setSelectedSpaceId(resolution.spaceId);
   };
 
-  const openProject = (projectId: string) => {
+  const openProject = (projectId: string, spaceId?: string | null) => {
     const present = presentRef.current;
     const leavingId = selectedProjectId;
     if (present && leavingId && leavingId !== projectId) {
@@ -1692,9 +1692,14 @@ export default function App() {
     // Order: pending write must complete before abort pauses in-flight POST.
     abortPersistForNavigation();
     setProjectBodyError(null);
-    pendingSpaceIdRef.current = null;
+    if (spaceId) {
+      pendingSpaceIdRef.current = spaceId;
+      setSelectedSpaceId(null);
+    } else {
+      pendingSpaceIdRef.current = null;
+      handleSelectSpace(null);
+    }
     setSelectedProjectId(projectId);
-    handleSelectSpace(null);
     const nodes = workspaceState.library_nodes || {};
     const libraryNode = Object.values(nodes).find((node) => node.target_project_id === projectId);
     setSelectedLibraryNodeId(libraryNode?.id ?? null);

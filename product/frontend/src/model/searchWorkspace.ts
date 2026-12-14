@@ -269,7 +269,7 @@ export function convertBackendSearchResults(
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
 
-    const projectId = row.project_id || undefined;
+    let projectId = row.project_id || undefined;
     const assetId = row.asset_id || undefined;
     const libraryNodeId = row.library_node_id || undefined;
     let spaceId = row.space_id || undefined;
@@ -287,6 +287,13 @@ export function convertBackendSearchResults(
       const node = workspace.library_nodes?.[libraryNodeId];
       label = node?.name || label;
       detail = buildNodePath(workspace, libraryNodeId) || detail;
+      const nodeProjectId = node?.target_project_id || undefined;
+      if (nodeProjectId) {
+        projectId = nodeProjectId;
+        if (!spaceId) {
+          spaceId = workspace.projects?.[nodeProjectId]?.root_space_id || undefined;
+        }
+      }
     } else if (assetId && projectId) {
       const project = workspace.projects?.[projectId];
       const asset = project?.assets?.[assetId];
