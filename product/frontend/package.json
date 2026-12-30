@@ -27,6 +27,7 @@
     "test:deferred-space-selection": "node --experimental-strip-types src/model/deferredSpaceSelection.test.ts",
     "test:search-workspace": "node --experimental-strip-types src/model/searchWorkspace.test.ts",
     "test:canvas-display": "node --experimental-strip-types src/model/canvasDisplay.test.ts",
+    "test:canvas-handle-placement": "node --experimental-strip-types src/model/canvasHandlePlacement.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -8,6 +8,7 @@ import { EraserMode, isLayerSpace } from '../model/workspaceActions';
 import { resolveAssetSource } from '../model/assetSource';
 import { IMAGE_FILE_INPUT_ACCEPT } from '../model/clipboardImage';
 import { resetSpaceRotationMatrix } from '../model/spaceTransform';
+import { useWidthHandlePlacement } from './useWidthHandlePlacement';
 
 type SnapshotImageLayer = {
   href: string;
@@ -265,6 +266,7 @@ export default function SpaceView({
   const isSelected = selectedSpaceId === space.id;
   const shouldMountContent = Boolean(mountContent || isSelected);
   const spaceRef = useRef<HTMLDivElement>(null);
+  const originRef = useRef<HTMLDivElement>(null);
   const isLayer = isLayerSpace(space.kind);
 
   const [isDrawing, setIsDrawing] = useState(false);
@@ -712,6 +714,21 @@ export default function SpaceView({
   const invScaleY = 1 / (zoom * Math.max(0.001, Math.abs(space.scale_y ?? 1)));
   const handleTransform = `scale(${invScaleX}, ${invScaleY})`;
 
+  const preferredWidthHandleY = effectiveHeight * 0.4;
+  const widthHandleY = useWidthHandlePlacement({
+    spaceRef,
+    originRef,
+    enabled: showTransformHandles,
+    zoom,
+    localX: effectiveWidth,
+    localY: preferredWidthHandleY,
+    spaceHeight: effectiveHeight,
+    scaleX: space.scale_x ?? 1,
+    scaleY: space.scale_y ?? 1,
+    rotation: getRotationFromMatrix(space.transform_matrix),
+    margin: TOUCH_HANDLE_HIT_SIZE / 2
+  });
+
   let cursor = (selectedTool === 'create_stroke_object' || selectedTool === 'erase_stroke_object') && !isLayer ? 'crosshair' : 'pointer';
   if (!isLayer && isSelected) {
     if (dragMode === 'move') cursor = 'grabbing';
@@ -1081,6 +1098,11 @@ export default function SpaceView({
 
       {showTransformHandles && (
         <>
+          <div
+            ref={originRef}
+            aria-hidden
+            style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, pointerEvents: 'none' }}
+          />
           <div style={{ position: 'absolute', top: '-30px', left: '0px', display: 'flex', gap: '4px', zIndex: 31, transform: handleTransform, transformOrigin: 'top left' }}>
             <button
               onPointerDown={(e) => e.stopPropagation()}
@@ -1149,7 +1171,7 @@ export default function SpaceView({
             style={{
               position: 'absolute',
               right: '0px',
-              top: '40%',
+              top: `${widthHandleY}px`,
               width: `${TOUCH_HANDLE_HIT_SIZE}px`,
               height: `${TOUCH_HANDLE_HIT_SIZE}px`,
               marginRight: `${-TOUCH_HANDLE_HIT_SIZE / 2}px`,
