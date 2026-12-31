@@ -121,6 +121,7 @@ interface SpaceViewProps {
   mountContent?: boolean;
   suppressHeightReports?: boolean;
   readOnly?: boolean;
+  disableSpaceSelection?: boolean;
   onEnterTextEdit?: () => void;
 }
 
@@ -261,9 +262,10 @@ export default function SpaceView({
   mountContent = true,
   suppressHeightReports = false,
   readOnly = false,
+  disableSpaceSelection = false,
   onEnterTextEdit
 }: SpaceViewProps) {
-  const isSelected = selectedSpaceId === space.id;
+  const isSelected = !disableSpaceSelection && selectedSpaceId === space.id;
   const shouldMountContent = Boolean(mountContent || isSelected);
   const spaceRef = useRef<HTMLDivElement>(null);
   const originRef = useRef<HTMLDivElement>(null);
@@ -375,6 +377,9 @@ export default function SpaceView({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    if (disableSpaceSelection) {
+      return;
+    }
     const target = e.target as HTMLElement;
     if (space.kind === 'TextSpace' && target.closest?.('.editable-area')) {
       // The editor is contentEditable=false until selected, so the browser will
@@ -729,7 +734,9 @@ export default function SpaceView({
     margin: TOUCH_HANDLE_HIT_SIZE / 2
   });
 
-  let cursor = (selectedTool === 'create_stroke_object' || selectedTool === 'erase_stroke_object') && !isLayer ? 'crosshair' : 'pointer';
+  let cursor = disableSpaceSelection
+    ? 'default'
+    : (selectedTool === 'create_stroke_object' || selectedTool === 'erase_stroke_object') && !isLayer ? 'crosshair' : 'pointer';
   if (!isLayer && isSelected) {
     if (dragMode === 'move') cursor = 'grabbing';
     if (dragMode === 'resize-right') cursor = 'ew-resize';

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { scrollCanvasToSpace } from '../model/scrollCanvasToSpace';
 import { Project, Space } from '../types';
 import SpaceView from './SpaceView';
 import { Tool } from './Toolbar';
@@ -54,6 +55,9 @@ interface CanvasViewProps {
   onScaleSpace?: (spaceId: string, scaleX: number, scaleY: number) => void;
   onRotateSpace?: (spaceId: string, transformMatrix: number[]) => void;
   readOnly?: boolean;
+  disableSpaceSelection?: boolean;
+  scrollToSpaceId?: string | null;
+  onScrollToSpaceComplete?: () => void;
   onEnterTextEdit?: () => void;
   onCanvasPointerWorld?: (x: number, y: number) => void;
   onViewportWorldCenter?: (x: number, y: number) => void;
@@ -212,6 +216,9 @@ export default function CanvasView({
   onScaleSpace,
   onRotateSpace,
   readOnly = false,
+  disableSpaceSelection = false,
+  scrollToSpaceId = null,
+  onScrollToSpaceComplete,
   onEnterTextEdit,
   onCanvasPointerWorld,
   onViewportWorldCenter
@@ -439,6 +446,28 @@ export default function CanvasView({
     viewportHeight: viewportSize.height,
     zoom: safeZoom
   });
+
+  useLayoutEffect(() => {
+    if (!scrollToSpaceId) return;
+    const node = containerRef.current;
+    if (!node) return;
+    scrollCanvasToSpace({
+      container: node,
+      spaces: spacesMap,
+      spaceId: scrollToSpaceId,
+      zoom: safeZoom,
+      canvasOffsetX,
+      canvasOffsetY,
+    });
+    onScrollToSpaceComplete?.();
+  }, [
+    scrollToSpaceId,
+    spacesMap,
+    safeZoom,
+    canvasOffsetX,
+    canvasOffsetY,
+    onScrollToSpaceComplete,
+  ]);
 
   useLayoutEffect(() => {
     if (!onViewportWorldCenter) return;
@@ -743,7 +772,7 @@ export default function CanvasView({
               absoluteRaw.y + canvasOffsetY + previewShift
             );
             const mountContent = isLayer || isSpaceMountContent({
-              selected: selectedSpaceId === space.id,
+              selected: selectedSpaceId === space.id || scrollToSpaceId === space.id,
               spaceRect: {
                 x: visualBounds.x,
                 y: visualBounds.y,
@@ -763,6 +792,7 @@ export default function CanvasView({
                 selectedTool={selectedTool}
                 eraserMode={eraserMode}
                 readOnly={readOnly}
+                disableSpaceSelection={disableSpaceSelection}
                 onTextContentChange={onTextContentChange}
                 onTextPersistRequest={onTextPersistRequest}
                 onHeightChange={onHeightChange}

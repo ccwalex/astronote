@@ -27,6 +27,7 @@ interface LibrarySidebarProps {
   onMoveNode: (nodeId: string, targetParentId: string | null, targetIndex?: number) => void;
   onEmbedAssets?: () => void | Promise<void>;
   maintenanceEnabled?: boolean;
+  viewOnly?: boolean;
 }
 
 export function LibrarySidebar({
@@ -41,9 +42,10 @@ export function LibrarySidebar({
   onDeleteNode,
   onMoveNode,
   onEmbedAssets,
-  maintenanceEnabled = false
+  maintenanceEnabled = false,
+  viewOnly = false
 }: LibrarySidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(viewOnly);
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
   const [isEmbedding, setIsEmbedding] = useState(false);
   const [isRefreshingStatus, setIsRefreshingStatus] = useState(false);
@@ -223,16 +225,19 @@ export function LibrarySidebar({
     return (
       <div key={node.id}>
         <div
-          draggable
+          draggable={!viewOnly}
           onDragStart={(e) => {
+            if (viewOnly) return;
             e.stopPropagation();
             setDraggingNodeId(node.id);
           }}
           onDragOver={(e) => {
+            if (viewOnly) return;
             e.preventDefault();
             e.stopPropagation();
           }}
           onDrop={(e) => {
+            if (viewOnly) return;
             e.preventDefault();
             e.stopPropagation();
 
@@ -280,27 +285,31 @@ export function LibrarySidebar({
             {isFolder ? '📁' : '📄'}
           </span>
           <span style={{ flex: 1 }}>{node.name}</span>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              const newName = window.prompt('Rename node:', node.name);
-              if (newName && newName.trim() !== '') {
-                onRenameNode(node.id, newName.trim());
-              }
-            }}
-            style={{ marginLeft: 'auto', fontSize: '10px', padding: '2px 4px' }}
-          >
-            Rename
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDeleteNode(node.id);
-            }}
-            style={{ marginLeft: '4px', fontSize: '10px', padding: '2px 4px' }}
-          >
-            Delete
-          </button>
+          {!viewOnly ? (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const newName = window.prompt('Rename node:', node.name);
+                  if (newName && newName.trim() !== '') {
+                    onRenameNode(node.id, newName.trim());
+                  }
+                }}
+                style={{ marginLeft: 'auto', fontSize: '10px', padding: '2px 4px' }}
+              >
+                Rename
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteNode(node.id);
+                }}
+                style={{ marginLeft: '4px', fontSize: '10px', padding: '2px 4px' }}
+              >
+                Delete
+              </button>
+            </>
+          ) : null}
         </div>
         {isFolder && isExpanded && node.child_ids && (
           <div>
@@ -342,6 +351,7 @@ export function LibrarySidebar({
 
   return (
     <div
+      className={viewOnly ? 'library-sidebar view-only-library' : 'library-sidebar'}
       style={{
         width: '250px',
         borderRight: '1px solid #ccc',
@@ -360,6 +370,7 @@ export function LibrarySidebar({
         <button type="button" onClick={() => setCollapsed(true)} style={{ fontSize: '11px', padding: '2px 8px', cursor: 'pointer' }}>Hide</button>
       </div>
 
+      {!viewOnly ? (
       <div style={{ padding: '0 1rem', marginBottom: '0.75rem' }}>
         <div
           role="button"
@@ -425,11 +436,14 @@ export function LibrarySidebar({
           </div>
         ) : null}
       </div>
+      ) : null}
 
+      {!viewOnly ? (
       <div style={{ padding: '0 1rem', marginBottom: '1rem', display: 'flex', gap: '8px' }}>
         <button onClick={onCreateFolder} style={{ flex: 1 }}>New Folder</button>
         <button onClick={onCreatePage} style={{ flex: 1 }}>New Page</button>
       </div>
+      ) : null}
 
       <div
         style={{
@@ -440,8 +454,12 @@ export function LibrarySidebar({
           minHeight: 0
         }}
         onClick={() => onSelectLibraryNode('')}
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => {
+          if (viewOnly) return;
+          e.preventDefault();
+        }}
         onDrop={(e) => {
+          if (viewOnly) return;
           e.preventDefault();
           if (draggingNodeId) {
             onMoveNode(draggingNodeId, null);

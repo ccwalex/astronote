@@ -131,6 +131,7 @@ import {
   isEmptyImageSpace,
   shouldInterceptCanvasImagePaste
 } from './model/clipboardImage';
+import { useViewOnlyMode } from './model/useViewOnlyMode';
 
 const ASSET_TRACKING_MIGRATION_DEFER_KEY = 'astronote_asset_tracking_migration_deferred_session';
 const WORKSPACE_STORAGE_MIGRATION_DEFER_KEY = 'astronote_workspace_storage_migration_deferred_session';
@@ -297,6 +298,12 @@ export default function App() {
   const [allowLastViewWrite, setAllowLastViewWrite] = useState(false);
   useEffect(() => {
     startUserSessionLifecycle();
+  }, []);
+
+  const { viewOnly, viewOnlyRef, setViewOnlyEnabled } = useViewOnlyMode();
+  const [scrollToSpaceId, setScrollToSpaceId] = useState<string | null>(null);
+  const handleScrollToSpaceComplete = useCallback(() => {
+    setScrollToSpaceId(null);
   }, []);
 
   const showCommitSuccessBanner = useCallback((isoUtc: string | null) => {
@@ -493,6 +500,14 @@ export default function App() {
     const pending = pendingSpaceIdRef.current;
     if (!pending) return;
     const project = presentRef.current?.projects?.[projectId];
+    if (viewOnlyRef.current) {
+      const outcome = consumePendingSpaceSelection(project, pending);
+      pendingSpaceIdRef.current = null;
+      if (outcome.selectedSpaceId !== null) {
+        setScrollToSpaceId(outcome.selectedSpaceId);
+      }
+      return;
+    }
     const outcome = consumePendingSpaceSelection(project, pending);
     pendingSpaceIdRef.current = outcome.pending;
     if (outcome.selectedSpaceId !== null) {
@@ -1114,7 +1129,7 @@ export default function App() {
     markDirty = true
   ) => {
     setHistoryState((prevState) => {
-      if (markDirty && pageWriteProtectedRef.current) {
+      if (markDirty && (pageWriteProtectedRef.current || viewOnlyRef.current)) {
         return prevState;
       }
       if (prevState.present === null) {
@@ -1132,7 +1147,7 @@ export default function App() {
       const coalesceKey = usePendingCoalesceKey ? pendingCoalesceKeyRef.current : null;
       return pushLocalHistory(prevState, nextPresent, coalesceKey);
     });
-    if (markDirty && !pageWriteProtectedRef.current) {
+    if (markDirty && !pageWriteProtectedRef.current && !viewOnlyRef.current) {
       // Updaters must stay pure, so notify gate observers out-of-band. A rare
       // spurious bump is harmless: effects re-read the actual gate state.
       queueMicrotask(bumpDirtyGateVersion);
@@ -1148,7 +1163,7 @@ export default function App() {
   };
 
   const handleUndo = () => {
-    if (pageWriteProtectedRef.current) return;
+    if (pageWriteProtectedRef.current || viewOnlyRef.current) return;
     setHistoryError(null);
     setHistoryState((prev) => {
       const next = undoLocalHistory(prev);
@@ -1159,7 +1174,7 @@ export default function App() {
   };
 
   const handleRedo = () => {
-    if (pageWriteProtectedRef.current) return;
+    if (pageWriteProtectedRef.current || viewOnlyRef.current) return;
     setHistoryError(null);
     setHistoryState((prev) => {
       const next = redoLocalHistory(prev);
@@ -1170,7 +1185,7 @@ export default function App() {
   };
 
   const handleCommit = () => {
-    if (pageWriteProtectedRef.current) return;
+    if (pageWriteProtectedRef.current || viewOnlyRef.current) return;
     postCommit().then((response) => {
       const at = lastCommitAtFromUndoState(response.undo_state);
       setLastCheckpointAt(at);
@@ -1182,7 +1197,7 @@ export default function App() {
   };
 
   const handleRevert = () => {
-    if (pageWriteProtectedRef.current) return;
+    if (pageWriteProtectedRef.current || viewOnlyRef.current) return;
     const confirmed = window.confirm(
       'Revert discards uncommitted working-period changes and restores the last Commit baseline. Continue?'
     );
@@ -1629,6 +1644,13 @@ export default function App() {
 
   // storage-status runs after launchSettled (idle); POST persist stays gated on launchSettledRef.
   const [selectedTool, setSelectedTool] = useState<Tool>('pointer');
+
+  useEffect(() => {
+    if (!viewOnly) return;
+    pendingSpaceIdRef.current = null;
+    setSelectedSpaceId(null);
+    setSelectedTool('pointer');
+  }, [viewOnly]);
   const [eraserMode, setEraserMode] = useState<EraserMode>('object');
   const [zoom, setZoom] = useState(1);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
@@ -1658,6 +1680,7 @@ export default function App() {
   const [spaceBackgroundColor, setSpaceBackgroundColor] = useState('#ffffff');
   const [spaceConversionBusy, setSpaceConversionBusy] = useState(false);
   const handleSelectSpace = (spaceId: string | null) => {
+    if (viewOnlyRef.current) return;
     const projectId = selectedProjectIdRef.current;
     const project = projectId ? presentRef.current?.projects?.[projectId] : undefined;
     const resolution = resolveSpaceSelection(project, spaceId);
@@ -1693,11 +1716,23 @@ export default function App() {
     abortPersistForNavigation();
     setProjectBodyError(null);
     if (spaceId) {
-      pendingSpaceIdRef.current = spaceId;
-      setSelectedSpaceId(null);
+      if (viewOnlyRef.current) {
+        pendingSpaceIdRef.current = null;
+        setSelectedSpaceId(null);
+        setScrollToSpaceId(spaceId);
+      } else {
+        pendingSpaceIdRef.current = spaceId;
+        setSelectedSpaceId(null);
+        setScrollToSpaceId(null);
+      }
     } else {
       pendingSpaceIdRef.current = null;
-      handleSelectSpace(null);
+      setScrollToSpaceId(null);
+      if (!viewOnlyRef.current) {
+        handleSelectSpace(null);
+      } else {
+        setSelectedSpaceId(null);
+      }
     }
     setSelectedProjectId(projectId);
     const nodes = workspaceState.library_nodes || {};
@@ -1791,6 +1826,7 @@ export default function App() {
 
   useEffect(() => {
     const handleArrowKeyMove = (e: KeyboardEvent) => {
+      if (viewOnlyRef.current) return;
       if (!selectedProjectId || !selectedSpaceId) return;
 
       const target = e.target;
@@ -1898,6 +1934,7 @@ export default function App() {
   const selectedProject = selectedProjectId
     ? workspaceState.projects[selectedProjectId] ?? null
     : null;
+  const canvasReadOnly = pageWriteProtected || viewOnly;
   const selectedSpace = selectedProject && selectedSpaceId
     ? selectedProject.spaces[selectedSpaceId] ?? null
     : null;
@@ -1943,6 +1980,7 @@ export default function App() {
 
 
   const handleExportZip = async () => {
+    if (viewOnlyRef.current) return;
     try {
       const blob = packWorkspaceZip(presentRef.current ?? workspaceState);
       const url = URL.createObjectURL(blob);
@@ -1959,6 +1997,7 @@ export default function App() {
   };
 
   const handleImportZip = async (file: File) => {
+    if (viewOnlyRef.current) return;
     try {
       const needsReplace = wouldReplaceExistingWorkspace(workspaceState);
       if (needsReplace && !confirmReplaceExistingWorkspace()) {
@@ -2335,10 +2374,12 @@ export default function App() {
   };
 
   const handleCreateFolder = () => {
+    if (viewOnlyRef.current) return;
     setWorkspaceState(prev => createFolder(prev, selectedLibraryNodeId));
   };
 
   const handleCreatePage = () => {
+    if (viewOnlyRef.current) return;
     setWorkspaceState(prev => {
       const { workspace, newProjectId, newPageId } = createPage(prev, selectedLibraryNodeId);
       setSelectedProjectId(newProjectId);
@@ -2350,6 +2391,7 @@ export default function App() {
 
   
   const handleRenameNode = (nodeId: string, newName: string) => {
+    if (viewOnlyRef.current) return;
     if (pageWriteProtectedRef.current) {
       // setWorkspaceState would silently drop the mutation while another
       // session holds the page write lock — surface why nothing changes.
@@ -2360,6 +2402,7 @@ export default function App() {
   };
 
   const handleDeleteNode = (nodeId: string) => {
+    if (viewOnlyRef.current) return;
     if (pageWriteProtectedRef.current) {
       // setWorkspaceState would silently drop the mutation while another
       // session holds the page write lock — surface why nothing changes.
@@ -2388,6 +2431,7 @@ export default function App() {
   };
 
   const handleMoveNode = (nodeId: string, targetParentId: string | null, targetIndex?: number) => {
+    if (viewOnlyRef.current) return;
     setWorkspaceState(prev => moveNode(prev, nodeId, targetParentId, targetIndex));
   };
 
@@ -3270,7 +3314,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell" style={{ display: 'flex', height: '100%', fontFamily: 'sans-serif', overflow: 'hidden' }}>
+    <div className={viewOnly ? 'app-shell view-only' : 'app-shell'} style={{ display: 'flex', height: '100%', fontFamily: 'sans-serif', overflow: 'hidden' }}>
       <LibrarySidebar
         libraryNodes={workspaceState.library_nodes || {}}
         selectedProjectId={selectedProjectId}
@@ -3282,6 +3326,7 @@ export default function App() {
         onRenameNode={handleRenameNode}
         onDeleteNode={handleDeleteNode}
         onMoveNode={handleMoveNode}
+        viewOnly={viewOnly}
       />
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
@@ -3289,11 +3334,22 @@ export default function App() {
           workspace={workspaceState}
           onOpenProject={openProject}
           onSelectSpace={handleSelectSpace}
+          viewOnly={viewOnly}
         />
+        {viewOnly ? (
+          <div role="status" className="view-only-strip" style={{ padding: '6px 12px', backgroundColor: '#f0f9ff', color: '#0c4a6e', borderBottom: '1px solid #bae6fd', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1, fontSize: '13px' }}>View only — search and open pages; canvas is read-only.</span>
+            <button type="button" onClick={() => setViewOnlyEnabled(false)} style={{ ...recoveryButtonStyle, minHeight: '36px' }}>Edit</button>
+          </div>
+        ) : (
+          <div style={{ padding: '4px 12px', borderBottom: '1px solid #eee', display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" onClick={() => setViewOnlyEnabled(true)} style={{ ...recoveryButtonStyle, fontSize: '11px', color: '#555' }}>View only</button>
+          </div>
+        )}
         {pagePresenceBanner ? (
           <div role="status" style={{ padding: '8px 12px', backgroundColor: '#fffbeb', color: '#92400e', borderBottom: '1px solid #fcd34d', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <span style={{ flex: 1 }}>{pagePresenceBanner}</span>
-            {canForcePageUnlock ? (
+            {canForcePageUnlock && !viewOnly ? (
               <button type="button" onClick={handleForcePageUnlock} style={recoveryButtonStyle}>Force unlock</button>
             ) : null}
           </div>
@@ -3326,6 +3382,9 @@ export default function App() {
           <div role="alert" style={{ padding: '8px 12px', backgroundColor: '#fdecea', color: '#c00', borderBottom: '1px solid #f5c2c0', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <span style={{ flex: 1 }}>{navError || persistError || historyError}</span>
             {persistError ? (
+              viewOnly ? (
+                <button type="button" onClick={() => handleReloadFromServer()} style={recoveryButtonStyle}>Reload from server</button>
+              ) : (
               <>
                 <button type="button" onClick={handleRetrySave} style={recoveryButtonStyle}>Retry save</button>
                 <button type="button" onClick={handleExportZip} style={recoveryButtonStyle}>Export zip</button>
@@ -3335,11 +3394,17 @@ export default function App() {
                   <button type="button" onClick={handleOpenMigrationPrompt} style={recoveryButtonStyle}>Migrate tracking store</button>
                 ) : null}
               </>
+              )
             ) : null}
           </div>
         ) : null}
         {selectedProject ? ( 
           <>
+            {viewOnly ? (
+              <div style={{ padding: '8px 12px', borderBottom: '1px solid #e5e5e5', backgroundColor: '#fff', zIndex: 10 }}>
+                <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>{selectedProject.name}</h2>
+              </div>
+            ) : (
             <div style={{ padding: '1rem', borderBottom: '1px solid #ccc', backgroundColor: '#fff', zIndex: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
               <h2 style={{ margin: 0 }}>Project: {selectedProject.name}</h2>
@@ -3406,6 +3471,7 @@ export default function App() {
               )}
             </div>
             </div>
+            )}
             {projectBodyError ? (
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#c00', textAlign: 'center', padding: '2rem', gap: '12px' }}>
                 <div>{projectBodyError}</div>
@@ -3424,6 +3490,7 @@ export default function App() {
               </div>
             ) : (
               <>
+            {!viewOnly ? (
             <Toolbar 
               selectedTool={selectedTool}
               onSelectTool={setSelectedTool}
@@ -3451,8 +3518,9 @@ export default function App() {
               persistStatus={pageWriteProtected ? 'locked' : persistStatus}
               readOnly={pageWriteProtected}
             />
+            ) : null}
             
-            {probeResults.length > 0 && selectedTool === 'probe' && (
+            {!viewOnly && probeResults.length > 0 && selectedTool === 'probe' && (
               <div style={{ padding: '8px', borderBottom: '1px solid #ccc', backgroundColor: '#eef', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', alignItems: 'center' }}>
                   <strong style={{ alignSelf: 'center' }}>Probe Results:</strong>
@@ -3583,11 +3651,14 @@ export default function App() {
             <ErrorBoundary fallbackTitle="The canvas failed to render.">
             <CanvasView
               selectedProject={selectedProject}
-              selectedSpaceId={selectedSpaceId}
+              selectedSpaceId={viewOnly ? null : selectedSpaceId}
               selectedTool={selectedTool}
               eraserMode={eraserMode}
               zoom={zoom}
-              readOnly={pageWriteProtected}
+              readOnly={canvasReadOnly}
+              disableSpaceSelection={viewOnly}
+              scrollToSpaceId={scrollToSpaceId}
+              onScrollToSpaceComplete={handleScrollToSpaceComplete}
               snapGuides={snapGuides}
               onLayoutGestureEnd={handleLayoutGestureEnd}
               onZoomChange={handleZoomChange}
@@ -3628,6 +3699,7 @@ export default function App() {
         )}
       </div>
 
+      {!viewOnly ? (
       <InspectorPanel
         selectedProject={selectedProject}
         selectedSpaceId={selectedSpaceId}
@@ -3642,6 +3714,7 @@ export default function App() {
         onGroupChecked={handleGroupChecked}
         onReorderGroupChildren={handleReorderGroupSpaceChildren}
       />
+      ) : null}
       <OverlapGroupingDialog
         prompt={overlapPrompt}
         onConfirmMode={(mode) => applyPendingOverlapChoice(mode)}

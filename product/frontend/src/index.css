@@ -5,3 +5,27 @@ html, body, #root {
   width: 100%;
   overflow: hidden;
 }
+
+/* View-only: library drawer on narrow screens */
+@media (max-width: 768px) {
+  .app-shell.view-only {
+    position: relative;
+  }
+
+  .app-shell.view-only .library-sidebar.view-only-library:not([style*="width: 0"]) {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(280px, 85vw) !important;
+    max-width: 85vw;
+    background: #fff;
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.12);
+  }
+
+  .app-shell.view-only .view-only-strip button {
+    min-height: 40px;
+    padding: 8px 14px;
+  }
+}

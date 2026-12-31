@@ -66,6 +66,7 @@ interface SearchBarProps {
   workspace: Workspace;
   onOpenProject: (projectId: string, spaceId?: string | null) => void;
   onSelectSpace?: (spaceId: string | null) => void;
+  viewOnly?: boolean;
 }
 
 interface RAGResponseViewModel {
@@ -112,7 +113,7 @@ async function promptForAzureRAGConfig(context: 'init' | 'search' | 'manual'): P
   }
 }
 
-export function SearchBar({ workspace, onOpenProject, onSelectSpace }: SearchBarProps) {
+export function SearchBar({ workspace, onOpenProject, onSelectSpace, viewOnly = false }: SearchBarProps) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [searchMode, setSearchMode] = useState<SearchMode>('plain');
@@ -417,6 +418,7 @@ export function SearchBar({ workspace, onOpenProject, onSelectSpace }: SearchBar
 
   return (
     <div style={{ position: 'relative', padding: '0.5rem', borderBottom: '1px solid #ccc', backgroundColor: '#f9f9f9', zIndex: 20 }}>
+      {!viewOnly ? (
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.8rem' }}>
           Search mode
@@ -483,11 +485,12 @@ export function SearchBar({ workspace, onOpenProject, onSelectSpace }: SearchBar
           </>
         )}
       </div>
+      ) : null}
 
       <div style={{ display: 'flex', gap: '0.5rem' }}>
         <input
           type="text"
-          placeholder={searchMode === 'rag' ? 'Search workspace (RAG)...' : 'Search workspace...'}
+          placeholder={viewOnly || searchMode === 'plain' ? 'Search workspace...' : 'Search workspace (RAG)...'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
